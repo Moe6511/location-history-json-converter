@@ -1,10 +1,7 @@
-# Data files
 *.json
-*.csv
-*.kml
 *.gpx
+*.kml
+*.json
 *.js
-
-# Generated files
-*.png
-*.html
+*.gpxtracks
+*.csv
