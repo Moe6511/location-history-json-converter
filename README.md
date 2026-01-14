@@ -76,6 +76,13 @@ You can then install Shapely using this command:
     python -m pip install Shapely-X-cpX-cpXm-winX.whl
 
 
+### Map Generation
+
+To generate a map image from your location history, you can use the `--map` flag with the `kml` format. This will produce a PNG image of the map.
+
+**Note:** This feature requires Google Chrome and `chromedriver` to be installed and available in your system's PATH.
+
+
 ### Available formats
 
 #### kml (default)
