@@ -27,6 +27,7 @@ from datetime import datetime
 from datetime import timedelta
 from dateutil.parser import isoparse
 from dateutil.tz import UTC
+from generate_map_image import create_map_from_kml
 
 try:
     import ijson
@@ -490,6 +491,12 @@ def main():
         type=_valid_polygon
     )
 
+    arg_parser.add_argument(
+        "--map",
+        help="Generate a map image from the KML data",
+        action="store_true"
+    )
+
     args = arg_parser.parse_args()
 
     if args.input == args.output:
@@ -595,6 +602,15 @@ def main():
     )
 
     f_out.close()
+
+    if args.map:
+        if args.format != "kml":
+            print("Map generation is only supported for KML format.")
+            return
+
+        print("Generating map image...")
+        create_map_from_kml(args.output, output_image=args.output.replace(".kml", ".png"))
+        print("Map image generated.")
 
 
 if __name__ == "__main__":
