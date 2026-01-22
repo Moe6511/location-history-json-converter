@@ -28,6 +28,7 @@ from datetime import timedelta
 from dateutil.parser import isoparse
 from dateutil.tz import UTC
 from generate_map_image import create_map_from_kml
+from tqdm import tqdm
 
 try:
     import ijson
@@ -398,13 +399,17 @@ def convert(locations, output, format="kml",
     first = True
     last_loc = None
     added = 0
-    print("Progress:")
-    for item in locations:
+
+    try:
+        total_locations = len(locations)
+    except TypeError:
+        total_locations = None
+
+    for item in tqdm(locations, total=total_locations, unit="locations", desc="Processing locations"):
         if "longitudeE7" not in item or "latitudeE7" not in item or (("timestampMs" not in item) and ("timestamp" not in item)):
             continue
 
         time = datetime.utcfromtimestamp(int(_get_timestampms(item)) / 1000)
-        print("\r%s / Locations written: %s" % (time.strftime("%Y-%m-%d %H:%M"), added), end="")
 
         if accuracy is not None and "accuracy" in item and item["accuracy"] > accuracy:
             continue
