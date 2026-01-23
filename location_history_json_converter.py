@@ -350,7 +350,7 @@ def _write_footer(output, format):
 def convert(locations, output, format="kml",
             js_variable="locationJsonData", separator=",",
             start_date=None, end_date=None, accuracy=None, polygon=None,
-            chronological=False):
+            chronological=False, total_locations=None):
     """Converts the provided locations to the specified format
 
     Parameters
@@ -398,13 +398,19 @@ def convert(locations, output, format="kml",
     first = True
     last_loc = None
     added = 0
+    processed = 0
     print("Progress:")
     for item in locations:
+        processed += 1
         if "longitudeE7" not in item or "latitudeE7" not in item or (("timestampMs" not in item) and ("timestamp" not in item)):
             continue
 
         time = datetime.utcfromtimestamp(int(_get_timestampms(item)) / 1000)
-        print("\r%s / Locations written: %s" % (time.strftime("%Y-%m-%d %H:%M"), added), end="")
+        if total_locations:
+            percentage = (processed / total_locations) * 100
+            print(f"\r{time.strftime('%Y-%m-%d %H:%M')} / Locations written: {added} ({percentage:.2f}%)", end="")
+        else:
+            print(f"\rProcessed {processed} locations...", end="")
 
         if accuracy is not None and "accuracy" in item and item["accuracy"] > accuracy:
             continue
@@ -528,6 +534,7 @@ def main():
 
         polygon = Polygon(ext)
 
+    total_locations = None
     if args.iterative:
         if args.chronological:
             print("-----------------------------------")
@@ -574,6 +581,7 @@ def main():
             return
 
         items = data["locations"]
+        total_locations = len(items)
 
     try:
         f_out = open(args.output, "w")
@@ -598,7 +606,8 @@ def main():
         end_date=args.enddate,
         accuracy=args.accuracy,
         polygon=polygon,
-        chronological=args.chronological
+        chronological=args.chronological,
+        total_locations=total_locations
     )
 
     f_out.close()
