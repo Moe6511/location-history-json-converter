@@ -8,3 +8,4 @@
 # Generated files
 *.png
 *.html
+__pycache__/
