@@ -23,10 +23,11 @@ import sys
 import json
 import math
 from argparse import ArgumentParser, ArgumentTypeError
-from datetime import datetime
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from dateutil.parser import isoparse
-from dateutil.tz import UTC
+
+# For backward compatibility with Python < 3.11
+UTC = timezone.utc
 from generate_map_image import create_map_from_kml
 
 try:
@@ -49,9 +50,14 @@ def _get_timestampms(s):
         return s["timestampMs"]
     return str(int(isoparse(s["timestamp"]).timestamp() * 1000))
 
+
+def _get_datetime(location):
+    return datetime.fromtimestamp(int(_get_timestampms(location)) / 1000, tz=UTC)
+
+
 def _valid_date(s):
     try:
-        return datetime.strptime(s, "%Y-%m-%d")
+        return datetime.strptime(s, "%Y-%m-%d").replace(tzinfo=UTC)
     except ValueError:
         msg = "Not a valid date: '{0}'.".format(s)
         raise ArgumentTypeError(msg)
@@ -186,14 +192,14 @@ def _write_location(output, format, location, separator, first, last_location):
 
     if format == "csv":
         output.write(separator.join([
-            datetime.utcfromtimestamp(int(_get_timestampms(location)) / 1000).strftime("%Y-%m-%d %H:%M:%S"),
+            _get_datetime(location).strftime("%Y-%m-%d %H:%M:%S"),
             "%.8f" % (location["latitudeE7"] / 10000000),
             "%.8f" % (location["longitudeE7"] / 10000000)
         ]) + "\n")
 
     if format == "csvfull":
         output.write(separator.join([
-            datetime.utcfromtimestamp(int(_get_timestampms(location)) / 1000).strftime("%Y-%m-%d %H:%M:%S"),
+            _get_datetime(location).strftime("%Y-%m-%d %H:%M:%S"),
             "%.8f" % (location["latitudeE7"] / 10000000),
             "%.8f" % (location["longitudeE7"] / 10000000),
             str(location.get("accuracy", "")),
@@ -205,7 +211,7 @@ def _write_location(output, format, location, separator, first, last_location):
 
     if format == "csvfullest":
         output.write(separator.join([
-            datetime.utcfromtimestamp(int(_get_timestampms(location)) / 1000).strftime("%Y-%m-%d %H:%M:%S"),
+            _get_datetime(location).strftime("%Y-%m-%d %H:%M:%S"),
             "%.8f" % (location["latitudeE7"] / 10000000),
             "%.8f" % (location["longitudeE7"] / 10000000),
             str(location.get("accuracy", "")),
@@ -239,7 +245,7 @@ def _write_location(output, format, location, separator, first, last_location):
 
         # Order of these tags is important to make valid KML: TimeStamp, ExtendedData, then Point
         output.write("      <TimeStamp><when>")
-        time = datetime.utcfromtimestamp(int(_get_timestampms(location)) / 1000)
+        time = _get_datetime(location)
         output.write(time.strftime("%Y-%m-%dT%H:%M:%SZ"))
         output.write("</when></TimeStamp>\n")
         if "accuracy" in location or "speed" in location or "altitude" in location:
@@ -272,7 +278,7 @@ def _write_location(output, format, location, separator, first, last_location):
         if "altitude" in location:
             output.write("    <ele>%d</ele>\n" % location["altitude"])
 
-        time = datetime.utcfromtimestamp(int(_get_timestampms(location)) / 1000)
+        time = _get_datetime(location)
         output.write("    <time>%s</time>\n" % time.strftime("%Y-%m-%dT%H:%M:%SZ"))
         output.write("    <desc>%s" % time.strftime("%Y-%m-%d %H:%M:%S"))
         if "accuracy" in location or "speed" in location:
@@ -314,7 +320,7 @@ def _write_location(output, format, location, separator, first, last_location):
 
         if "altitude" in location:
             output.write("        <ele>%d</ele>\n" % location["altitude"])
-        time = datetime.utcfromtimestamp(int(_get_timestampms(location)) / 1000)
+        time = _get_datetime(location)
         output.write("        <time>%s</time>\n" % time.strftime("%Y-%m-%dT%H:%M:%SZ"))
         if "accuracy" in location or "speed" in location:
             output.write("        <desc>\n")
@@ -398,13 +404,12 @@ def convert(locations, output, format="kml",
     first = True
     last_loc = None
     added = 0
-    print("Progress:")
     for item in locations:
         if "longitudeE7" not in item or "latitudeE7" not in item or (("timestampMs" not in item) and ("timestamp" not in item)):
             continue
 
-        time = datetime.utcfromtimestamp(int(_get_timestampms(item)) / 1000)
-        print("\r%s / Locations written: %s" % (time.strftime("%Y-%m-%d %H:%M"), added), end="")
+        time = _get_datetime(item)
+        print("\rProcessing: %s | Locations written: %-8d" % (time.strftime("%Y-%m-%d %H:%M"), added), end="", flush=True)
 
         if accuracy is not None and "accuracy" in item and item["accuracy"] > accuracy:
             continue
@@ -436,7 +441,7 @@ def convert(locations, output, format="kml",
         added = added + 1
 
     _write_footer(output, format)
-    print("")
+    print("\rDone! Successfully wrote %d locations to %s.                  " % (added, output.name))
 
 
 def main():
@@ -449,7 +454,8 @@ def main():
         "--format",
         choices=["kml", "json", "js", "jsonfull", "jsfull", "csv", "csvfull", "csvfullest", "gpx", "gpxtracks"],
         default="kml",
-        help="Format of the output"
+        help="Format of the output (default: %(default)s). Available: %(choices)s",
+        metavar="FORMAT"
     )
 
     arg_parser.add_argument(
@@ -554,10 +560,12 @@ def main():
             print("ijson is not available. Please install with `pip install ijson` and try again.")
             return
 
+        print("Loading input file iteratively...")
         items = ijson.items(open(args.input, "r"), "locations.item")
 
     else:
         try:
+            print("Loading input file...")
             with open(args.input, "r") as f:
                 json_data = f.read()
         except OSError as error:

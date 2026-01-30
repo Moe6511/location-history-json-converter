@@ -1,0 +1,3 @@
+## 2025-05-14 - [Polishing CLI Feedback and Modernizing Datetimes]
+**Learning:** For CLI-based applications, the "User Interface" includes standard output and error streams. Visual clutter like `DeprecationWarning` or flickering progress lines are micro-UX issues. Using carriage returns (`\r`) with fixed-width formatting and `flush=True` provides a smooth, professional progress experience. Also, ensuring that internal date comparisons use timezone-aware objects prevents runtime errors while moving away from deprecated methods.
+**Action:** Always check for deprecation warnings during manual verification and use fixed-width padding for any in-place updating CLI status lines.
