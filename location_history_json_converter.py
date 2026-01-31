@@ -49,6 +49,14 @@ def _get_timestampms(s):
         return s["timestampMs"]
     return str(int(isoparse(s["timestamp"]).timestamp() * 1000))
 
+
+def _get_datetime(location):
+    """Returns a timezone-aware UTC datetime object from a location object"""
+    if "timestampMs" in location:
+        return datetime.fromtimestamp(int(location["timestampMs"]) / 1000, tz=UTC)
+    return isoparse(location["timestamp"])
+
+
 def _valid_date(s):
     try:
         return datetime.strptime(s, "%Y-%m-%d")
@@ -186,14 +194,14 @@ def _write_location(output, format, location, separator, first, last_location):
 
     if format == "csv":
         output.write(separator.join([
-            datetime.utcfromtimestamp(int(_get_timestampms(location)) / 1000).strftime("%Y-%m-%d %H:%M:%S"),
+            _get_datetime(location).strftime("%Y-%m-%d %H:%M:%S"),
             "%.8f" % (location["latitudeE7"] / 10000000),
             "%.8f" % (location["longitudeE7"] / 10000000)
         ]) + "\n")
 
     if format == "csvfull":
         output.write(separator.join([
-            datetime.utcfromtimestamp(int(_get_timestampms(location)) / 1000).strftime("%Y-%m-%d %H:%M:%S"),
+            _get_datetime(location).strftime("%Y-%m-%d %H:%M:%S"),
             "%.8f" % (location["latitudeE7"] / 10000000),
             "%.8f" % (location["longitudeE7"] / 10000000),
             str(location.get("accuracy", "")),
@@ -205,7 +213,7 @@ def _write_location(output, format, location, separator, first, last_location):
 
     if format == "csvfullest":
         output.write(separator.join([
-            datetime.utcfromtimestamp(int(_get_timestampms(location)) / 1000).strftime("%Y-%m-%d %H:%M:%S"),
+            _get_datetime(location).strftime("%Y-%m-%d %H:%M:%S"),
             "%.8f" % (location["latitudeE7"] / 10000000),
             "%.8f" % (location["longitudeE7"] / 10000000),
             str(location.get("accuracy", "")),
@@ -239,7 +247,7 @@ def _write_location(output, format, location, separator, first, last_location):
 
         # Order of these tags is important to make valid KML: TimeStamp, ExtendedData, then Point
         output.write("      <TimeStamp><when>")
-        time = datetime.utcfromtimestamp(int(_get_timestampms(location)) / 1000)
+        time = _get_datetime(location)
         output.write(time.strftime("%Y-%m-%dT%H:%M:%SZ"))
         output.write("</when></TimeStamp>\n")
         if "accuracy" in location or "speed" in location or "altitude" in location:
@@ -272,7 +280,7 @@ def _write_location(output, format, location, separator, first, last_location):
         if "altitude" in location:
             output.write("    <ele>%d</ele>\n" % location["altitude"])
 
-        time = datetime.utcfromtimestamp(int(_get_timestampms(location)) / 1000)
+        time = _get_datetime(location)
         output.write("    <time>%s</time>\n" % time.strftime("%Y-%m-%dT%H:%M:%SZ"))
         output.write("    <desc>%s" % time.strftime("%Y-%m-%d %H:%M:%S"))
         if "accuracy" in location or "speed" in location:
@@ -314,7 +322,7 @@ def _write_location(output, format, location, separator, first, last_location):
 
         if "altitude" in location:
             output.write("        <ele>%d</ele>\n" % location["altitude"])
-        time = datetime.utcfromtimestamp(int(_get_timestampms(location)) / 1000)
+        time = _get_datetime(location)
         output.write("        <time>%s</time>\n" % time.strftime("%Y-%m-%dT%H:%M:%SZ"))
         if "accuracy" in location or "speed" in location:
             output.write("        <desc>\n")
@@ -391,7 +399,7 @@ def convert(locations, output, format="kml",
     """
 
     if chronological:
-        locations = sorted(locations, key=_get_timestampms)
+        locations = sorted(locations, key=_get_datetime)
 
     _write_header(output, format, js_variable, separator)
 
@@ -403,8 +411,8 @@ def convert(locations, output, format="kml",
         if "longitudeE7" not in item or "latitudeE7" not in item or (("timestampMs" not in item) and ("timestamp" not in item)):
             continue
 
-        time = datetime.utcfromtimestamp(int(_get_timestampms(item)) / 1000)
-        print("\r%s / Locations written: %s" % (time.strftime("%Y-%m-%d %H:%M"), added), end="")
+        time = _get_datetime(item)
+        print("\r%s / Locations written: %-8d" % (time.strftime("%Y-%m-%d %H:%M"), added), end="", flush=True)
 
         if accuracy is not None and "accuracy" in item and item["accuracy"] > accuracy:
             continue
@@ -437,6 +445,7 @@ def convert(locations, output, format="kml",
 
     _write_footer(output, format)
     print("")
+    return added
 
 
 def main():
@@ -590,7 +599,7 @@ def main():
         else:
             args.enddate = args.enddate.replace(hour=23, minute=59, second=59, microsecond=999999)
 
-    convert(
+    added_count = convert(
         items, f_out,
         format=args.format,
         js_variable=args.variable,
@@ -602,6 +611,7 @@ def main():
     )
 
     f_out.close()
+    print("✅ Successfully converted %d locations to %s" % (added_count, args.output))
 
     if args.map:
         if args.format != "kml":
