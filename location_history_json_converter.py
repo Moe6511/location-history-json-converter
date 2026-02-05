@@ -49,6 +49,7 @@ def _get_timestampms(s):
         return s["timestampMs"]
     return str(int(isoparse(s["timestamp"]).timestamp() * 1000))
 
+
 def _valid_date(s):
     try:
         return datetime.strptime(s, "%Y-%m-%d")
@@ -56,12 +57,14 @@ def _valid_date(s):
         msg = "Not a valid date: '{0}'.".format(s)
         raise ArgumentTypeError(msg)
 
+
 def _valid_time(s):
     try:
         return datetime.strptime(s, "%H:%M")
     except ValueError:
         msg = "Not a valid time: '{0}'.".format(s)
         raise ArgumentTypeError(msg)
+
 
 def _valid_polygon(s):
     try:
@@ -104,6 +107,11 @@ def _distance(lat1, lon1, lat2, lon2):
 
 def _deg2rad(deg):
     return deg * (math.pi/180)
+
+
+def _get_datetime(location):
+    """Returns a timezone-aware UTC datetime object for the given location"""
+    return datetime.fromtimestamp(int(_get_timestampms(location)) / 1000, tz=UTC)
 
 
 def _write_header(output, format, js_variable, separator):
@@ -181,19 +189,17 @@ def _write_location(output, format, location, separator, first, last_location):
 
         output.write(json.dumps(location, separators=(',', ':')))
         return
-        
-    
 
     if format == "csv":
         output.write(separator.join([
-            datetime.utcfromtimestamp(int(_get_timestampms(location)) / 1000).strftime("%Y-%m-%d %H:%M:%S"),
+            _get_datetime(location).strftime("%Y-%m-%d %H:%M:%S"),
             "%.8f" % (location["latitudeE7"] / 10000000),
             "%.8f" % (location["longitudeE7"] / 10000000)
         ]) + "\n")
 
     if format == "csvfull":
         output.write(separator.join([
-            datetime.utcfromtimestamp(int(_get_timestampms(location)) / 1000).strftime("%Y-%m-%d %H:%M:%S"),
+            _get_datetime(location).strftime("%Y-%m-%d %H:%M:%S"),
             "%.8f" % (location["latitudeE7"] / 10000000),
             "%.8f" % (location["longitudeE7"] / 10000000),
             str(location.get("accuracy", "")),
@@ -205,7 +211,7 @@ def _write_location(output, format, location, separator, first, last_location):
 
     if format == "csvfullest":
         output.write(separator.join([
-            datetime.utcfromtimestamp(int(_get_timestampms(location)) / 1000).strftime("%Y-%m-%d %H:%M:%S"),
+            _get_datetime(location).strftime("%Y-%m-%d %H:%M:%S"),
             "%.8f" % (location["latitudeE7"] / 10000000),
             "%.8f" % (location["longitudeE7"] / 10000000),
             str(location.get("accuracy", "")),
@@ -239,7 +245,7 @@ def _write_location(output, format, location, separator, first, last_location):
 
         # Order of these tags is important to make valid KML: TimeStamp, ExtendedData, then Point
         output.write("      <TimeStamp><when>")
-        time = datetime.utcfromtimestamp(int(_get_timestampms(location)) / 1000)
+        time = _get_datetime(location)
         output.write(time.strftime("%Y-%m-%dT%H:%M:%SZ"))
         output.write("</when></TimeStamp>\n")
         if "accuracy" in location or "speed" in location or "altitude" in location:
@@ -272,7 +278,7 @@ def _write_location(output, format, location, separator, first, last_location):
         if "altitude" in location:
             output.write("    <ele>%d</ele>\n" % location["altitude"])
 
-        time = datetime.utcfromtimestamp(int(_get_timestampms(location)) / 1000)
+        time = _get_datetime(location)
         output.write("    <time>%s</time>\n" % time.strftime("%Y-%m-%dT%H:%M:%SZ"))
         output.write("    <desc>%s" % time.strftime("%Y-%m-%d %H:%M:%S"))
         if "accuracy" in location or "speed" in location:
@@ -314,7 +320,7 @@ def _write_location(output, format, location, separator, first, last_location):
 
         if "altitude" in location:
             output.write("        <ele>%d</ele>\n" % location["altitude"])
-        time = datetime.utcfromtimestamp(int(_get_timestampms(location)) / 1000)
+        time = _get_datetime(location)
         output.write("        <time>%s</time>\n" % time.strftime("%Y-%m-%dT%H:%M:%SZ"))
         if "accuracy" in location or "speed" in location:
             output.write("        <desc>\n")
@@ -400,11 +406,11 @@ def convert(locations, output, format="kml",
     added = 0
     print("Progress:")
     for item in locations:
-        if "longitudeE7" not in item or "latitudeE7" not in item or (("timestampMs" not in item) and ("timestamp" not in item)):
+        if ("longitudeE7" not in item or "latitudeE7" not in item or
+                ("timestampMs" not in item and "timestamp" not in item)):
             continue
 
-        time = datetime.utcfromtimestamp(int(_get_timestampms(item)) / 1000)
-        print("\r%s / Locations written: %s" % (time.strftime("%Y-%m-%d %H:%M"), added), end="")
+        time = _get_datetime(item)
 
         if accuracy is not None and "accuracy" in item and item["accuracy"] > accuracy:
             continue
@@ -434,9 +440,11 @@ def convert(locations, output, format="kml",
             first = False
         last_loc = item
         added = added + 1
+        print("\r%s / Locations written: %-8d" % (time.strftime("%Y-%m-%d %H:%M"), added), end="", flush=True)
 
     _write_footer(output, format)
     print("")
+    return added
 
 
 def main():
@@ -458,10 +466,14 @@ def main():
         action="store_true"
     )
 
-    arg_parser.add_argument("-s", "--startdate", help="The Start Date - format YYYY-MM-DD (defaults to 0h00m)", type=_valid_date)
-    arg_parser.add_argument("-e", "--enddate", help="The End Date - format YYYY-MM-DD (defaults to 23h59m59s)", type=_valid_date)
-    arg_parser.add_argument("--starttime", help="The Start Time - format HH:MM, only used if Start Date is set", type=_valid_time)
-    arg_parser.add_argument("--endtime", help="The End Time - format HH:MM, only used if End Date is set", type=_valid_time)
+    arg_parser.add_argument("-s", "--startdate", type=_valid_date,
+                            help="The Start Date - format YYYY-MM-DD (defaults to 0h00m)")
+    arg_parser.add_argument("-e", "--enddate", type=_valid_date,
+                            help="The End Date - format YYYY-MM-DD (defaults to 23h59m59s)")
+    arg_parser.add_argument("--starttime", type=_valid_time,
+                            help="The Start Time - format HH:MM, only used if Start Date is set")
+    arg_parser.add_argument("--endtime", type=_valid_time,
+                            help="The End Time - format HH:MM, only used if End Date is set")
     arg_parser.add_argument("-a", "--accuracy", help="Maximum accuracy (in meters), lower is better.", type=int)
 
     arg_parser.add_argument(
@@ -581,27 +593,37 @@ def main():
         print("Error creating output file for writing: %s" % error)
         return
 
-    if args.startdate and args.starttime:
-        args.startdate = args.startdate + timedelta(hours=args.starttime.hour,minutes=args.starttime.minute)
+    if args.startdate:
+        if args.starttime:
+            args.startdate = args.startdate + timedelta(hours=args.starttime.hour, minutes=args.starttime.minute)
+        args.startdate = args.startdate.replace(tzinfo=UTC)
 
     if args.enddate:
         if args.endtime:
-            args.enddate = args.enddate + timedelta(hours=args.endtime.hour,minutes=args.endtime.minute) - timedelta(microseconds=1)
+            args.enddate = (args.enddate +
+                            timedelta(hours=args.endtime.hour, minutes=args.endtime.minute) -
+                            timedelta(microseconds=1))
         else:
             args.enddate = args.enddate.replace(hour=23, minute=59, second=59, microsecond=999999)
+        args.enddate = args.enddate.replace(tzinfo=UTC)
 
-    convert(
-        items, f_out,
-        format=args.format,
-        js_variable=args.variable,
-        start_date=args.startdate,
-        end_date=args.enddate,
-        accuracy=args.accuracy,
-        polygon=polygon,
-        chronological=args.chronological
-    )
-
-    f_out.close()
+    try:
+        num_added = convert(
+            items, f_out,
+            format=args.format,
+            js_variable=args.variable,
+            start_date=args.startdate,
+            end_date=args.enddate,
+            accuracy=args.accuracy,
+            polygon=polygon,
+            chronological=args.chronological
+        )
+        f_out.close()
+        print("Successfully written %d locations." % num_added)
+    except KeyboardInterrupt:
+        f_out.close()
+        print("\nConversion interrupted by user.")
+        return 1
 
     if args.map:
         if args.format != "kml":
@@ -615,4 +637,3 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
-    

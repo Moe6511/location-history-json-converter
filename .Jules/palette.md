@@ -1,0 +1,3 @@
+## 2025-05-14 - [CLI Progress Feedback & Timezone Handling]
+**Learning:** For Python CLI tools, using carriage returns (\r) combined with flush=True and fixed-width formatting (e.g., %-8d) provides a professional, stable progress update that doesn't flicker or jump. Additionally, replacing deprecated `utcfromtimestamp` with timezone-aware `fromtimestamp(..., tz=UTC)` not only fixes deprecation warnings but also prevents potential `TypeError` when comparing with other aware datetimes.
+**Action:** Always use fixed-width formatting for CLI counters and ensure all datetime objects in a comparison chain have consistent timezone awareness (UTC).
